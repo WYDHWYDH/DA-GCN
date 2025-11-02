@@ -1,0 +1,45 @@
+base_lr: 0.005
+batch_size: 64
+device: 0
+feeder: feeders.feeder_FPHA.Feeder
+model: model.YDGCN.sota.Model
+model_args:
+  drop_out: 0.55
+  graph: graph.FPHA.Graph
+  graph_args:
+    labeling_mode: spatial
+  num_frame: 100
+  num_class: 45
+  num_person: 1
+  num_point: 21
+momentum: 0.9
+nesterov: true
+num_epoch: 180
+test_batch_size: 64
+test_feeder_args:
+  data_path: joint
+  debug: false
+  label_flag: 45
+  label_path: val
+  window_size: 100
+  idx: 1
+train_feeder_args:
+  data_path: joint
+  debug: false
+  label_flag: 45
+  label_path: train
+  normalization: true
+  random_Scale: true
+  random_TimeInterpolation: true
+  random_move: false
+  random_rot: false
+  random_shift: false
+  random_translation: false
+  repeat: 3
+  window_size: 100
+  idx: 1
+warm_up_epoch: 20
+weight_decay: 0.01
+work_dir: ./work_dir/FPHA/test1
+
+

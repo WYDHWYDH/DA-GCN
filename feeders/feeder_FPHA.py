@@ -1,0 +1,149 @@
+import json
+
+from torch.utils.data import Dataset
+import numpy as np
+#import random
+from feeders import tools_numpy as tool
+
+
+class Feeder(Dataset):
+    def __init__(self, data_path, label_path, repeat=1,idx=1, label_flag=14, random_Scale=False, random_translation=False, random_move=False,random_rot=False, random_shift=False, random_TimeInterpolation=False,
+                 window_size=180, normalization=False, debug=False, use_mmap=True):
+        self.nw_hand17_root = 'data/FPHA/' + str(idx)+"/"
+
+        if 'val' in label_path:
+            self.train_val = 'val'
+            with open(self.nw_hand17_root + 'test_samples.json', 'r') as f1:
+                json_file = json.load(f1)
+            self.data_dict = json_file
+            self.flag = 'test_jsons/'
+        else:
+            self.train_val = 'train'
+            with open(self.nw_hand17_root + 'train_samples.json', 'r') as f2:
+                json_file = json.load(f2)
+            self.data_dict = json_file
+            self.flag = 'train_jsons/'
+
+
+        self.bone = [(1,2),(1,3),(1,4),(1,5),(1,6),(2,7),(7,8),(8,9),(3,10),(10,11),(11,12),(4,13),(13,14),(14,15),(5,16),(16,17),(17,18),(6,19),(19,20),(20,21)]
+
+        self.load_data()
+        self.data_path = data_path
+        self.repeat = repeat
+        self.window_size = window_size
+        self.label_flag = label_flag
+
+
+        self.label = []
+        for index in range(len(self.data_dict)):
+            info = self.data_dict[index]
+            self.label.append(int(info['label']) - 1)
+
+        self.debug = debug
+        self.label_path = label_path
+        self.option = []
+        self.option.append(None)
+        if random_Scale:
+            self.option.append(tool.random_Scale)
+        if random_translation:
+            self.option.append(tool.random_translation)
+        if random_rot:
+            self.option.append(tool.random_rot_numpy)
+        if random_shift:
+            self.option.append(tool.random_shift)
+        if random_move:
+            self.option.append(tool.random_move)
+        if random_TimeInterpolation:
+            self.option.append(tool.random_TimeInterpolation)
+        self.option_len = len(self.option)
+        self.normalization = normalization
+       # self.use_mmap = use_mmap
+
+
+
+    def load_data(self):
+        self.data = [] # data: T N C
+        for data in self.data_dict:
+            file_name = data['file_name']
+            with open(self.nw_hand17_root + self.flag + file_name + '.json', 'r') as f:
+                json_file = json.load(f)
+            skeletons = json_file['skeletons']
+            value = np.array(skeletons)
+            self.data.append(value)
+
+
+
+    # def random_translation(self, ske_data):
+    #     translate = np.eye(3)
+    #     random.random()
+    #     t_x = random.uniform(-0.01, 0.01)
+    #     t_y = random.uniform(-0.01, 0.01)
+    #     t_z = random.uniform(-0.01, 0.01)
+    #
+    #     translate[0, 0] = translate[0, 0] + t_x
+    #     translate[1, 1] = translate[1, 1] + t_y
+    #     translate[2, 2] = translate[2, 2] + t_z
+    #
+    #     data = np.dot(ske_data, translate)
+    #     return data
+
+
+    def __len__(self):
+        return len(self.data_dict)*self.repeat
+
+    def __iter__(self):
+        return self
+
+    def __getitem__(self, index):
+        label = self.label[index % len(self.data_dict)]
+        value = self.data[index % len(self.data_dict)]
+        data = value
+        if self.train_val == 'train':
+            num = index // len(self.data_dict)
+            if num == 0:
+                pass
+            else:
+                data = self.option[num](value, windowsize=self.window_size)
+
+        T, N, C = data.shape
+        temp_data = np.zeros([self.window_size, N, C])
+        if T > self.window_size:
+            temp_data[:, :, :] = data[:self.window_size, :, :]
+        else:
+            temp_data[:T, :, :] = data
+        data = temp_data  # T N C -> self.window_size N C
+
+        if 'bone' in self.data_path:
+            data_bone = np.zeros_like(data) # T N C
+            for bone_idx in range(20):
+                data_bone[:, self.bone[bone_idx][0] - 1, :] = data[:, self.bone[bone_idx][0] - 1, :] - data[:, self.bone[bone_idx][1] - 1, :]
+            data = data_bone
+
+        if 'motion' in self.data_path:
+            data_motion = np.zeros_like(data)
+            data_motion[:-1, :, :] = data[1:, :, :] - data[:-1, :, :]
+            data = data_motion
+
+        scale = np.linalg.norm(data, axis=(1, 2), keepdims=True)  # 每帧整体幅度
+        scale_mean = np.mean(scale) + 1e-8  # 防止除零
+        data = data / scale_mean
+
+        data = np.transpose(data, (2, 0, 1))
+        C, T, N = data.shape
+        data = np.reshape(data, (C, T, N, 1)) # C T N 1
+
+        return data, label, index
+
+    def top_k(self, score, top_k):
+        rank = score.argsort()
+
+        hit_top_k = [l in rank[i, -top_k:] for i, l in enumerate(self.label)]
+        return sum(hit_top_k) * 1.0 / len(hit_top_k)
+
+
+def import_class(name):
+    components = name.split('.')
+    mod = __import__(components[0])
+    for comp in components[1:]:
+        mod = getattr(mod, comp)
+    return mod
