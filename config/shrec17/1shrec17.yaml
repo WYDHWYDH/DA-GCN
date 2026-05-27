@@ -1,0 +1,45 @@
+base_lr: 0.005
+batch_size: 64
+device: 0
+feeder: feeders.feeder_shrec17.Feeder
+model: model.other.SkateFormer.Model
+model_args:
+  num_classes: 28
+  num_people: 1
+  num_points: 22
+  kernel_size: 7
+  num_heads: 32
+  attn_drop: 0.5
+  head_drop: 0.0
+  rel: True
+  drop_path: 0.2
+  mlp_ratio: 4.0
+  index_t: False
+momentum: 0.9
+nesterov: true
+num_epoch: 120
+test_batch_size: 64
+test_feeder_args:
+  data_path: joint
+  debug: false
+  label_flag: 28
+  label_path: val
+  window_size: 100
+train_feeder_args:
+  data_path: joint
+  debug: false
+  label_flag: 28
+  label_path: train
+  normalization: true
+  random_Scale: false
+  random_TimeInterpolation: true
+  random_move: false
+  random_rot: true
+  random_shift: false
+  random_translation: false
+  repeat: 3
+  window_size: 100
+warm_up_epoch: 20
+weight_decay: 0.01005
+work_dir: ./work_dir/shrec/SkateFormer_28
+
